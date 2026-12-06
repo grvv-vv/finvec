@@ -1,0 +1,14 @@
+[
+  {"id": "q01", "query": "What was total consolidated revenue in fiscal 2025?", "expected_fact": "24.85 billion", "expected_section": "MD&A"},
+  {"id": "q02", "query": "What was the gross profit margin in fiscal 2025 compared to 2024?", "expected_fact": "42.6%", "expected_section": "MD&A"},
+  {"id": "q03", "query": "How much did Nova Dynamics spend on Research and Development expense?", "expected_fact": "3.42 billion", "expected_section": "MD&A"},
+  {"id": "q04", "query": "What was operating income and year-over-year operating growth?", "expected_fact": "6.12 billion", "expected_section": "MD&A"},
+  {"id": "q05", "query": "What was diluted earnings per share EPS in 2025?", "expected_fact": "4.18", "expected_section": "MD&A"},
+  {"id": "q06", "query": "How much cash and marketable securities liquidity did the company hold?", "expected_fact": "8.65 billion", "expected_section": "MD&A"},
+  {"id": "q07", "query": "What is the fiscal 2026 capital expenditures guidance and data center locations?", "expected_fact": "Virginia and Dublin", "expected_section": "MD&A"},
+  {"id": "q08", "query": "Where are the third-party semiconductor foundries located and how did substrate lead times change?", "expected_fact": "26 weeks", "expected_section": "Risk Factors"},
+  {"id": "q09", "query": "What maximum regulatory penalty applies under the EU AI Act?", "expected_fact": "7%", "expected_section": "Risk Factors"},
+  {"id": "q10", "query": "What were the foreign currency exchange translation headwinds in fiscal 2025?", "expected_fact": "184 million", "expected_section": "Risk Factors"},
+  {"id": "q11", "query": "How many enterprise customers use the NovaCloud AI Platform?", "expected_fact": "4,200+", "expected_section": "Business"},
+  {"id": "q12", "query": "What lithography node fabricates the proprietary QuantumCore Architecture silicon?", "expected_fact": "3nm", "expected_section": "Business"}
+]

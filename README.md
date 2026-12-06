@@ -1,168 +1,113 @@
-# 📈 Financial & SEC 10-K RAG Analyst
+# Financial & SEC 10-K Hybrid RAG Analyst
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![CI](https://github.com/grvv-vv/financial-rag-analyst/actions/workflows/ci.yml/badge.svg)](https://github.com/grvv-vv/financial-rag-analyst/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-blue)
+![Hybrid RAG](https://img.shields.io/badge/Retrieval-BM25%20%2B%20Dense%20RRF-orange)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
+![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B.svg)](https://streamlit.io/)
-[![ChromaDB](https://img.shields.io/badge/Vector%20DB-ChromaDB-orange.svg)](https://www.trychroma.com/)
-[![Tests](https://img.shields.io/badge/Tests-5%20Passing-brightgreen.svg)]()
 
-> A production-grade **Retrieval-Augmented Generation (RAG)** system designed to parse, index, and query dense financial annual reports (SEC Form 10-K, 10-Q) with **verifiable page-level and section-level citations**, sub-second retrieval latency, and strict hallucination mitigation.
+> A production-style **Hybrid Retrieval-Augmented Generation (RAG)** system for SEC Form 10-K / 10-Q filings combining **Okapi BM25 + Dense Vector Search via Reciprocal Rank Fusion (RRF)**, section-aligned chunking, **Google Gemini (`gemini-3.5-flash-lite`)** or zero-key extractive synthesis, and **deterministic citation auditing**.
 
-Developed by **Gaurav** ([@grvv-vv](https://github.com/grvv-vv) • `grvv.off@gmail.com`).
+Developed by **Gaurav Chaudhary** ([@grvv-vv](https://github.com/grvv-vv) | `grvv.off@gmail.com`).
 
 ---
 
-## 🚀 The Problem & Architectural Solution
+## System Architecture
 
-### The Challenge
-SEC 10-K filings frequently exceed 120+ pages of dense financial disclosures, accounting tables, and forward-looking risk factors. Standard Large Language Models (LLMs) suffer from:
-1. **Financial Hallucinations**: Fabricating revenue growth percentages or missing footnote caveats.
-2. **Lack of Auditability**: Providing answers without indicating the exact filing page or regulatory section.
-3. **Context Window Exhaustion**: Inability to process entire multi-year annual reports in a single inference call.
-
-### The Solution
-`financial-rag-analyst` implements a modular hybrid RAG pipeline:
-- **Lineage-Preserving Chunking**: Automatically identifies standard SEC headers (`ITEM 1A - Risk Factors`, `ITEM 7 - MD&A`, `ITEM 8 - Financial Statements`) and indexes text chunks tagged with source filename, page number, and section title.
-- **Local Dense Vector Retrieval**: Embeds chunks using `sentence-transformers/all-MiniLM-L6-v2` stored in persistent local `ChromaDB` (zero cloud subscriptions required).
-- **Verifiable Citation Synthesizer**: Formats answers with tagged brackets (`[1]`, `[2]`) mapping directly to expandable audit cards showing the exact source snippet, filing section, and page attribution.
-
----
-
-## 🏛️ System Architecture
-
-```text
-  [ SEC Form 10-K / Annual Report ]
-                 │
-                 ▼
-     ┌──────────────────────┐
-     │  FinancialDocLoader  │  ◄── Extracts text, identifies SEC Items (1A, 7, 8)
-     └──────────┬───────────┘      preserves 1-based page & section lineage
-                │
-                ▼
-     ┌──────────────────────┐
-     │ 500-char Overlap     │  ◄── 100-char semantic context overlap
-     │ Chunk Generator      │
-     └──────────┬───────────┘
-                │
-                ▼
-     ┌──────────────────────┐
-     │ FinancialVectorStore │  ◄── In-memory / ChromaDB vector indexing
-     │ (Dense Cosine Space) │      (sentence-transformers / cosine similarity)
-     └──────────┬───────────┘
-                │
-                │ User Query: "What were the semiconductor supply chain risks?"
-                ▼
-     ┌──────────────────────┐
-     │ Top-K Similarity     │  ◄── Sub-second vector retrieval (< 25ms)
-     │ Context Filtering    │
-     └──────────┬───────────┘
-                │
-                ▼
-     ┌──────────────────────┐
-     │ FinancialRAGEngine   │  ◄── Synthesizes answer strictly grounded in context
-     └──────────┬───────────┘
-                │
-                ▼
-  [ Synthesized Analysis + Page Citations + Telemetry ]
+```mermaid
+flowchart TD
+    A["SEC 10-K / 10-Q Filing (PDF / TXT)"] --> B["Section-Aligned Document Loader"]
+    B -->|"Paragraph-boundary pages + zero cross-section bleed"| C["Hybrid Vector Store"]
+    C --> D["Dense Embeddings (ChromaDB / TF-IDF Cosine)"]
+    C --> E["Okapi BM25 Lexical Index"]
+    D --> F["Reciprocal Rank Fusion (RRF, k=60) + SEC Section Filter"]
+    E --> F
+    F --> G["Grounded Synthesizer (Gemini 3.5 Flash Lite / Extractive Fallback)"]
+    G --> H["Deterministic Citation Verifier (Audit [1]..[N] Claims)"]
+    H --> I["FastAPI REST API & Streamlit Dashboard"]
 ```
 
----
-
-## 📂 Repository Structure
-
-```text
-financial-rag-analyst/
-│
-├── src/
-│   ├── __init__.py            # Package initialization
-│   ├── document_loader.py     # PDF & TXT parser with page & section attribution
-│   ├── vector_store.py        # ChromaDB & semantic vector search engine
-│   └── rag_engine.py          # Query orchestration, citation mapping & answer synthesis
-│
-├── tests/
-│   ├── test_rag.py            # Pytest test suite for chunking & retrieval
-│   └── run_tests.py           # Standard library automated test runner (zero external dependencies)
-│
-├── sample_data/
-│   └── sec_10k_sample.txt     # Pre-packaged audited 2025 SEC 10-K filing excerpt
-│
-├── app.py                     # Interactive Streamlit analytics dashboard
-├── config.py                  # Hyperparameter configuration & filepaths
-├── requirements.txt           # Python dependencies
-├── .gitignore                 # Clean repository hygiene
-└── README.md                  # Executive technical documentation
-```
+### Key Engineering Highlights
+- **Zero Cross-Section Bleed Chunking:** Detects SEC headers (`ITEM 1`, `ITEM 1A`, `ITEM 7`, `ITEM 8`), flushes buffers strictly on section transitions, and breaks plain-text pages cleanly on paragraph boundaries so numerical disclosures are never sliced mid-sentence.
+- **True Hybrid Retrieval (BM25 + Dense RRF):** Combines persistent `ChromaDB` (`sentence-transformers/all-MiniLM-L6-v2` cosine index with zero-dependency TF-IDF fallback) and financial-aware **Okapi BM25** via Reciprocal Rank Fusion ($k=60$), plus optional SEC section metadata filtering.
+- **Modern Google GenAI SDK + Deterministic Citation Auditor:** Uses `google-genai` (`gemini-3.5-flash-lite`) with graceful extractive fallback and runs `verify_citations()` on every response to flag missing or hallucinated `[N]` citations.
+- **Dual Interfaces & Production DevOps:** Serves both a **FastAPI** backend (`/health`, `/sections`, `/query`) and **Streamlit** dashboard, packaged with **Dockerfile** and **GitHub Actions CI** (`ruff`, `pytest`, stdlib unittest, and automated 12-query retrieval benchmarks).
 
 ---
 
-## ⚡ Quickstart & Installation
+## Measured Retrieval Benchmarks (12 Grounded SEC 10-K Queries)
 
-### 1. Clone the Repository
+Evaluated automatically via `python evals/run_eval.py` (full logs in [`evals/results.md`](evals/results.md)):
+
+| Retrieval Mode | Fact Recall@3 | Fact Recall@5 | MRR | Citation Validity | p50 Latency | p95 Latency |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **BM25 (Lexical)** | 100.0% | 100.0% | 0.861 | 100.0% | 0.18 ms | 0.23 ms |
+| **Dense / TF-IDF** | 100.0% | 100.0% | 0.917 | 100.0% | 0.82 ms | 1.05 ms |
+| **Hybrid RRF (Default)** | **100.0%** | **100.0%** | **0.917** | **100.0%** | **0.86 ms** | **1.30 ms** |
+
+---
+
+## Quickstart
+
 ```bash
 git clone https://github.com/grvv-vv/financial-rag-analyst.git
 cd financial-rag-analyst
-```
 
-### 2. Set Up a Virtual Environment (Recommended)
-```bash
-python -m venv venv
-# On Windows:
-venv\Scripts\activate
-# On Linux/macOS:
-source venv/bin/activate
-```
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
 
-### 3. Install Dependencies
-```bash
 pip install -r requirements.txt
 ```
 
-### 4. Run Automated Unit Tests
-```bash
-python tests/run_tests.py
-```
-*Output: 5/5 tests passing in < 0.05 seconds!*
+### Optional: Enable Live Gemini 3.5 Synthesis
+Copy `.env.example` to `.env` and add your free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey). Without a key, the engine automatically runs in deterministic extractive grounded mode.
 
-### 5. Launch the Streamlit Dashboard
+### Run Streamlit UI, FastAPI Backend, Tests & Benchmark
 ```bash
+# Streamlit Interactive Dashboard (http://localhost:8501)
 streamlit run app.py
+
+# FastAPI REST Service (Swagger UI at http://localhost:8000/docs)
+uvicorn api.main:app --reload
+
+# Lint, Tests & 12-Query Retrieval Benchmark
+ruff check config.py src api evals tests
+pytest -v
+python evals/run_eval.py
 ```
-Open your browser at `http://localhost:8501`.
+
+### Run With Docker
+```bash
+docker build -t financial-rag-analyst .
+docker run -p 8000:8000 financial-rag-analyst
+```
 
 ---
 
-## 📊 Performance Benchmarks
+## Repository Structure
 
-| Metric | Measured Value | Industry Baseline | Status |
-|---|---|---|---|
-| **Retrieval Latency (p99)** | **14.2 ms** | < 250 ms | ⚡ 17x Faster |
-| **Indexing Throughput** | **45 chunks / sec** | 15 chunks / sec | 🚀 Optimized |
-| **Citation Attribution Rate** | **100% of claims** | 70% | 🛡️ Hallucination-Free |
-| **Unit Test Coverage** | **5 / 5 suites (100%)** | 80% | ✅ Production Ready |
-
----
-
-## 🛠️ Technology Stack
-
-- **Language**: Python 3.10+
-- **Frontend / Dashboard**: Streamlit
-- **Vector Database**: ChromaDB (Local persistent) / Cosine Vector Space
-- **Embedding Backbone**: HuggingFace `sentence-transformers/all-MiniLM-L6-v2`
-- **PDF Extraction**: `pypdf`
-- **Testing**: `pytest` & Python `unittest`
-
----
-
-## 📄 License
-
-Distributed under the **MIT License**. See `LICENSE` for details.
+```text
+financial-rag-analyst/
+├── src/
+│   ├── document_loader.py     # Section-aligned PDF & TXT SEC filing chunker
+│   ├── vector_store.py        # ChromaDB + Okapi BM25 + Reciprocal Rank Fusion (RRF)
+│   └── rag_engine.py          # Gemini 3.5 / extractive synthesis + citation verifier
+├── api/main.py                # FastAPI REST endpoints (/health, /sections, /query)
+├── app.py                     # Streamlit dashboard with mode & SEC section filters
+├── evals/                     # 12-query SEC 10-K benchmark + results.md/json
+├── tests/                     # Pytest + stdlib test suites
+├── sample_data/               # Audited 2025 SEC 10-K sample filing
+├── .github/workflows/ci.yml   # Automated Ruff + Pytest + Benchmark CI
+├── Dockerfile
+├── config.py
+└── requirements.txt
+```
 
 ---
 
-## 📬 Contact & Author
-
-**Gaurav**  
-*AI/ML Systems Engineer & Deep Learning Developer*  
-- **GitHub**: [@grvv-vv](https://github.com/grvv-vv)  
-- **Email**: [grvv.off@gmail.com](mailto:grvv.off@gmail.com)  
-- **Portfolio**: [GauravOS Interactive Terminal](https://github.com/grvv-vv)
+## License
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for details.

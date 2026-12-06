@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-test-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lightweight CI dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi pydantic pypdf python-dotenv pytest ruff
+
+      - name: Lint with Ruff
+        run: ruff check config.py src api evals tests
+
+      - name: Run Pytest suite
+        run: PYTHONPATH=. pytest -v
+
+      - name: Run standard-library test runner
+        run: python tests/run_tests.py
+
+      - name: Run 12-query SEC 10-K retrieval benchmark
+        run: python evals/run_eval.py

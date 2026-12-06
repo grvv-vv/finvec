@@ -1,0 +1,35 @@
+{
+  "bm25": {
+    "mode": "bm25",
+    "queries": 12,
+    "recall_at_3_pct": 100.0,
+    "recall_at_5_pct": 100.0,
+    "section_precision_at_1_pct": 66.7,
+    "mrr": 0.861,
+    "citation_validity_pct": 100.0,
+    "p50_retrieval_ms": 0.18,
+    "p95_retrieval_ms": 0.23
+  },
+  "dense": {
+    "mode": "dense",
+    "queries": 12,
+    "recall_at_3_pct": 100.0,
+    "recall_at_5_pct": 100.0,
+    "section_precision_at_1_pct": 66.7,
+    "mrr": 0.917,
+    "citation_validity_pct": 100.0,
+    "p50_retrieval_ms": 0.82,
+    "p95_retrieval_ms": 1.05
+  },
+  "hybrid": {
+    "mode": "hybrid",
+    "queries": 12,
+    "recall_at_3_pct": 100.0,
+    "recall_at_5_pct": 100.0,
+    "section_precision_at_1_pct": 66.7,
+    "mrr": 0.917,
+    "citation_validity_pct": 100.0,
+    "p50_retrieval_ms": 0.86,
+    "p95_retrieval_ms": 1.3
+  }
+}
