@@ -4,9 +4,10 @@ Extracts textual content from PDF and TXT financial filings, preserves
 page/section metadata, and creates overlapping semantic chunks.
 """
 
+import re
 from pathlib import Path
 from typing import Any
-import re
+
 import config
 
 
@@ -75,16 +76,29 @@ class FinancialDocumentLoader:
         return current_section
 
     def _parse_text(self, path: Path) -> list[FinancialDocumentChunk]:
-        """Parses plain text SEC disclosures."""
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        """Parse plain-text SEC disclosures, breaking simulated pages cleanly on paragraph boundaries."""
+        with open(path, encoding="utf-8", errors="ignore") as f:
             raw_text = f.read()
 
-        # Split text into simulated pages (every ~2500 characters represents 1 SEC filing page)
         simulated_page_size = 2500
+        paragraphs = [p.strip() for p in re.split(r"\r?\n\r?\n", raw_text) if p.strip()]
         pages: list[tuple[int, str]] = []
-        for i in range(0, len(raw_text), simulated_page_size):
-            page_num = (i // simulated_page_size) + 1
-            pages.append((page_num, raw_text[i : i + simulated_page_size]))
+        current_page_parts: list[str] = []
+        current_len = 0
+        page_num = 1
+
+        for para in paragraphs:
+            if current_page_parts and current_len + len(para) > simulated_page_size:
+                pages.append((page_num, "\n\n".join(current_page_parts)))
+                page_num += 1
+                current_page_parts = [para]
+                current_len = len(para)
+            else:
+                current_page_parts.append(para)
+                current_len += len(para) + 2
+
+        if current_page_parts:
+            pages.append((page_num, "\n\n".join(current_page_parts)))
 
         return self._chunk_pages(pages, source_name=path.name)
 
@@ -106,49 +120,49 @@ class FinancialDocumentLoader:
         return self._chunk_pages(pages, source_name=path.name)
 
     def _chunk_pages(self, pages: list[tuple[int, str]], source_name: str) -> list[FinancialDocumentChunk]:
-        """Slices pages into overlapping chunks while preserving lineage."""
+        """Slice pages into section-aligned overlapping chunks with zero cross-section bleed."""
         chunks: list[FinancialDocumentChunk] = []
         current_section = "GENERAL"
         chunk_counter = 0
+
+        def flush_chunk(text_buf: str, page_num: int, section_label: str) -> None:
+            nonlocal chunk_counter
+            if not text_buf.strip():
+                return
+            chunk_counter += 1
+            chunks.append(
+                FinancialDocumentChunk(
+                    chunk_id=f"{source_name}_p{page_num}_c{chunk_counter}",
+                    text=text_buf,
+                    source=source_name,
+                    page_number=page_num,
+                    section=section_label,
+                )
+            )
 
         for page_num, text in pages:
             paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
             buffer = ""
 
             for p in paragraphs:
-                current_section = self._detect_section(p, current_section)
+                detected_section = self._detect_section(p, current_section)
+
+                # Flush previous section cleanly before transitioning to a new SEC Item
+                if detected_section != current_section:
+                    flush_chunk(buffer, page_num, current_section)
+                    buffer = p
+                    current_section = detected_section
+                    continue
 
                 if len(buffer) + len(p) <= self.chunk_size:
                     buffer += ("\n" + p if buffer else p)
                 else:
                     if buffer:
-                        chunk_counter += 1
-                        chunk_id = f"{source_name}_p{page_num}_c{chunk_counter}"
-                        chunks.append(
-                            FinancialDocumentChunk(
-                                chunk_id=chunk_id,
-                                text=buffer,
-                                source=source_name,
-                                page_number=page_num,
-                                section=current_section,
-                            )
-                        )
-                        # Retain overlap from end of previous buffer
+                        flush_chunk(buffer, page_num, current_section)
                         buffer = buffer[-self.chunk_overlap :] + "\n" + p
                     else:
                         buffer = p
 
-            if buffer:
-                chunk_counter += 1
-                chunk_id = f"{source_name}_p{page_num}_c{chunk_counter}"
-                chunks.append(
-                    FinancialDocumentChunk(
-                        chunk_id=chunk_id,
-                        text=buffer,
-                        source=source_name,
-                        page_number=page_num,
-                        section=current_section,
-                    )
-                )
+            flush_chunk(buffer, page_num, current_section)
 
         return chunks
