@@ -3,10 +3,9 @@ Automated Test Runner (using standard library unittest)
 Guarantees tests run out-of-the-box on any Python environment without needing pip packages.
 """
 
-from pathlib import Path
-import unittest
 import sys
-import os
+import unittest
+from pathlib import Path
 
 # Add repository root to Python path
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -14,8 +13,8 @@ sys.path.insert(0, str(REPO_ROOT))
 
 import config
 from src.document_loader import FinancialDocumentLoader
-from src.vector_store import FinancialVectorStore
 from src.rag_engine import FinancialRAGEngine
+from src.vector_store import FinancialVectorStore
 
 
 class TestFinancialRAG(unittest.TestCase):
