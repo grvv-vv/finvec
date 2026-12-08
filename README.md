@@ -1,6 +1,6 @@
-# Financial & SEC 10-K Hybrid RAG Analyst (C11 + Python)
+# FinVec — C11-Accelerated Financial RAG & Vector Engine
 
-[![CI](https://github.com/grvv-vv/financial-rag-analyst/actions/workflows/ci.yml/badge.svg)](https://github.com/grvv-vv/financial-rag-analyst/actions/workflows/ci.yml)
+[![CI](https://github.com/grvv-vv/finvec/actions/workflows/ci.yml/badge.svg)](https://github.com/grvv-vv/finvec/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-blue)
 ![C11 Engine](https://img.shields.io/badge/Vector%20Engine-C11%20minivec--c-A8B9CC)
 ![Hybrid RAG](https://img.shields.io/badge/Retrieval-BM25%20%2B%20C11%20RRF-orange)
@@ -63,8 +63,8 @@ Evaluated automatically via `python evals/run_eval.py` (full logs in [`evals/res
 ## Quickstart
 
 ```bash
-git clone https://github.com/grvv-vv/financial-rag-analyst.git
-cd financial-rag-analyst
+git clone https://github.com/grvv-vv/finvec.git
+cd finvec
 
 python -m venv .venv
 # Windows PowerShell:
@@ -98,8 +98,8 @@ python evals/bench_c_engine.py
 
 ### Run With Docker
 ```bash
-docker build -t financial-rag-analyst .
-docker run -p 8000:8000 financial-rag-analyst
+docker build -t finvec .
+docker run -p 8000:8000 finvec
 ```
 
 ---
@@ -107,7 +107,7 @@ docker run -p 8000:8000 financial-rag-analyst
 ## Repository Structure
 
 ```text
-financial-rag-analyst/
+finvec/
 ├── src/
 │   ├── c_engine/
 │   │   ├── minivec.h & minivec.c  # C11 Float32/Int8 vector search, min-heap, binary I/O

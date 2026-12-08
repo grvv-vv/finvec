@@ -16,9 +16,9 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB safety cap
 ALLOWED_EXTENSIONS = {".pdf", ".txt"}
 
 app = FastAPI(
-    title="Financial & SEC 10-K Hybrid RAG API",
-    version="1.1.0",
-    description="Hybrid retrieval (Okapi BM25 + Dense Vector RRF), multi-filing upload, and deterministic abstention + citation auditing.",
+    title="FinVec — C11-Accelerated Financial RAG API",
+    version="1.2.0",
+    description="Native C11 vector engine (minivec-c) + Okapi BM25 RRF, multi-filing upload, and deterministic abstention + citation auditing.",
 )
 
 _engine: FinancialRAGEngine | None = None
@@ -49,7 +49,7 @@ def health_check() -> dict[str, object]:
     engine = get_engine()
     return {
         "status": "ok",
-        "service": "financial-rag-analyst-api",
+        "service": "finvec-api",
         "vector_backend": engine.vector_store.vector_backend,
         "indexed_files": sorted(engine.indexed_files),
         "chunks_indexed": len(engine.vector_store.chunks),

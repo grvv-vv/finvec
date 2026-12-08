@@ -40,7 +40,7 @@ CHROMA_COLLECTION_NAME = "financial_filings"
 DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
 # App Metadata
-APP_TITLE = "Financial & SEC 10-K Hybrid RAG Analyst"
-APP_SUBTITLE = "Hybrid Retrieval (BM25 + Dense RRF) with Deterministic Citation Auditing"
+APP_TITLE = "FinVec — C11-Accelerated Financial RAG Engine"
+APP_SUBTITLE = "Native C11 Vector Engine (minivec-c) + Okapi BM25 RRF with Abstention & Citation Auditing"
 AUTHOR = "Gaurav Chaudhary"
-GITHUB_REPO = "https://github.com/grvv-vv/financial-rag-analyst"
+GITHUB_REPO = "https://github.com/grvv-vv/finvec"

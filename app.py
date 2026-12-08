@@ -52,8 +52,8 @@ def get_rag_engine() -> FinancialRAGEngine:
 engine = get_rag_engine()
 
 with st.sidebar:
-    st.title("SEC 10-K Hybrid RAG")
-    st.caption("Engineered by **Gaurav Chaudhary** (`github.com/grvv-vv`)")
+    st.title("FinVec — C11 RAG")
+    st.caption("Engineered by **Gaurav Chaudhary** (`github.com/grvv-vv/finvec`)")
 
     st.markdown("---")
     st.subheader("Filing Ingestion")
