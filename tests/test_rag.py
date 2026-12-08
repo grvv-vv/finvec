@@ -11,7 +11,14 @@ from pathlib import Path
 import pytest
 
 import config
-from api.main import QueryRequest, app, health_check, list_sections, query_filings
+from api.main import (
+    QueryRequest,
+    app,
+    health_check,
+    list_indexed_files,
+    list_sections,
+    query_filings,
+)
 from src.document_loader import FinancialDocumentLoader
 from src.rag_engine import FinancialRAGEngine, verify_citations
 from src.vector_store import FinancialVectorStore
@@ -116,12 +123,17 @@ def test_citation_verifier_flags_hallucinated_source_ids():
 def test_fastapi_contract_and_endpoints():
     schema = app.openapi()
     assert "/health" in schema["paths"]
+    assert "/files" in schema["paths"]
     assert "/sections" in schema["paths"]
+    assert "/upload" in schema["paths"]
     assert "/query" in schema["paths"]
 
     health = health_check()
     assert health["status"] == "ok"
     assert health["chunks_indexed"] > 0
+
+    files = list_indexed_files()["files"]
+    assert "sec_10k_sample.txt" in files
 
     sections = list_sections()["sections"]
     assert len(sections) >= 3
@@ -134,5 +146,40 @@ def test_fastapi_contract_and_endpoints():
             use_llm=False,
         )
     )
+    assert resp["abstained"] is False
     assert resp["citation_audit"]["is_grounded"] is True
     assert "7%" in resp["answer"] or any("7%" in c["snippet"] for c in resp["citations"])
+
+
+def test_unanswerable_queries_trigger_abstention_gate(rag_engine: FinancialRAGEngine):
+    for q in [
+        "Who is the Chief Executive Officer (CEO) of Nova Dynamics Corp in 2025?",
+        "What was Nova Dynamics quarterly dividend per share in fiscal 2025?",
+    ]:
+        res = rag_engine.answer_query(q, top_k=3, use_llm=False)
+        assert res["abstained"] is True
+        assert res["citations"] == []
+        assert "not disclosed" in res["answer"].lower()
+
+
+def test_multi_filing_source_filter_isolates_documents(tmp_path: Path, sample_file_path: Path):
+    second = tmp_path / "acme_10k.txt"
+    second.write_text(
+        "ITEM 7. MANAGEMENT'S DISCUSSION AND ANALYSIS\n\n"
+        "Acme Robotics generated total consolidated revenue of $9.99 billion in fiscal 2025.\n",
+        encoding="utf-8",
+    )
+    store = FinancialVectorStore(use_chroma=False)
+    engine = FinancialRAGEngine(vector_store=store)
+    engine.index_document(str(sample_file_path))
+    engine.index_document(str(second))
+
+    res = engine.answer_query(
+        "What was total consolidated revenue in fiscal 2025?",
+        top_k=3,
+        source_filter="acme_10k.txt",
+        use_llm=False,
+    )
+    assert len(res["citations"]) >= 1
+    assert all(c["source"] == "acme_10k.txt" for c in res["citations"])
+    assert "9.99" in res["answer"]

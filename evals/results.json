@@ -1,35 +1,38 @@
 {
   "bm25": {
     "mode": "bm25",
-    "queries": 12,
+    "answerable_queries": 12,
+    "unanswerable_queries": 4,
     "recall_at_3_pct": 100.0,
     "recall_at_5_pct": 100.0,
-    "section_precision_at_1_pct": 66.7,
     "mrr": 0.861,
     "citation_validity_pct": 100.0,
-    "p50_retrieval_ms": 0.18,
-    "p95_retrieval_ms": 0.23
+    "abstention_accuracy_pct": 100.0,
+    "p50_retrieval_ms": 0.17,
+    "p95_retrieval_ms": 0.25
   },
   "dense": {
     "mode": "dense",
-    "queries": 12,
+    "answerable_queries": 12,
+    "unanswerable_queries": 4,
     "recall_at_3_pct": 100.0,
     "recall_at_5_pct": 100.0,
-    "section_precision_at_1_pct": 66.7,
-    "mrr": 0.917,
+    "mrr": 0.861,
     "citation_validity_pct": 100.0,
-    "p50_retrieval_ms": 0.82,
-    "p95_retrieval_ms": 1.05
+    "abstention_accuracy_pct": 100.0,
+    "p50_retrieval_ms": 0.51,
+    "p95_retrieval_ms": 0.74
   },
   "hybrid": {
     "mode": "hybrid",
-    "queries": 12,
+    "answerable_queries": 12,
+    "unanswerable_queries": 4,
     "recall_at_3_pct": 100.0,
     "recall_at_5_pct": 100.0,
-    "section_precision_at_1_pct": 66.7,
-    "mrr": 0.917,
+    "mrr": 0.861,
     "citation_validity_pct": 100.0,
-    "p50_retrieval_ms": 0.86,
-    "p95_retrieval_ms": 1.3
+    "abstention_accuracy_pct": 100.0,
+    "p50_retrieval_ms": 0.73,
+    "p95_retrieval_ms": 0.85
   }
 }

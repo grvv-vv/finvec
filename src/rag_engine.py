@@ -1,7 +1,8 @@
 """
 RAG Engine & Synthesis Module
-Orchestrates hybrid retrieval (BM25 + Dense RRF), grounded synthesis via Google GenAI
-(gemini-3.5-flash-lite) or extractive fallback, and deterministic citation verification.
+Orchestrates hybrid retrieval (BM25 + Dense RRF), unanswerable-query abstention gating,
+grounded synthesis via Google GenAI (gemini-3.5-flash-lite) or extractive fallback,
+and deterministic citation verification.
 """
 
 from __future__ import annotations
@@ -14,9 +15,20 @@ from typing import Any
 
 import config
 from src.document_loader import FinancialDocumentLoader
-from src.vector_store import FinancialVectorStore, RetrievalMode
+from src.vector_store import STOPWORDS, FinancialVectorStore, RetrievalMode
 
 logger = logging.getLogger(__name__)
+
+# Critical corporate/financial anchor nouns: if a user explicitly asks for one of these
+# and it appears nowhere in the indexed filings, abstain rather than hallucinating.
+CRITICAL_FACT_ANCHORS = frozenset(
+    {
+        "ceo", "cfo", "cto", "chairman", "founder", "officer",
+        "dividend", "dividends", "buyback", "repurchase",
+        "headquarters", "street", "address", "employees", "headcount",
+        "lawsuit", "litigation", "debt", "bond", "bonds", "merger",
+    }
+)
 
 
 def verify_citations(answer: str, num_sources: int) -> dict[str, Any]:
@@ -46,7 +58,8 @@ def verify_citations(answer: str, num_sources: int) -> dict[str, Any]:
 class FinancialRAGEngine:
     """
     End-to-end Hybrid RAG orchestrator for SEC financial filings.
-    Guarantees verifiable source citations, section filtering, and citation auditing.
+    Guarantees verifiable source citations, unanswerable-query abstention,
+    section & multi-filing filtering, and citation auditing.
     """
 
     def __init__(self, vector_store: FinancialVectorStore | None = None):
@@ -69,17 +82,49 @@ class FinancialRAGEngine:
             "indexing_time_ms": elapsed_ms,
         }
 
+    def _should_abstain(self, query: str, hits: list[dict[str, Any]]) -> tuple[bool, str | None]:
+        """
+        Determine whether retrieved evidence is insufficient to answer the query faithfully.
+        Prevents false-grounding hallucinations when a filing does not disclose the requested fact.
+        """
+        if not hits:
+            return True, "No relevant chunks retrieved."
+
+        coverage = self.vector_store.query_term_coverage(query)
+        missing_lower = {term.lower() for term in coverage["missing_terms"]}
+
+        # 1. Missing explicit corporate/financial anchor fact (e.g., CEO, dividend, buyback, address)
+        missing_anchors = sorted(missing_lower & CRITICAL_FACT_ANCHORS)
+        if missing_anchors:
+            return (
+                True,
+                f"Requested disclosure term(s) {missing_anchors} do not appear anywhere in the indexed filings.",
+            )
+
+        # 2. Extremely low raw relevance across both BM25 and cosine similarity
+        top = hits[0]
+        raw_bm25 = float(top.get("raw_bm25", 0.0))
+        raw_cosine = float(top.get("raw_cosine", 0.0))
+        if raw_bm25 < 0.8 and raw_cosine < 0.08:
+            return (
+                True,
+                f"Top retrieval confidence too low (raw_bm25={raw_bm25:.2f}, raw_cosine={raw_cosine:.2f}).",
+            )
+
+        return False, None
+
     def answer_query(
         self,
         query: str,
         top_k: int = config.DEFAULT_TOP_K,
         retrieval_mode: RetrievalMode = config.DEFAULT_RETRIEVAL_MODE,
         section_filter: str | None = None,
+        source_filter: str | None = None,
         use_llm: bool = True,
     ) -> dict[str, Any]:
         """
-        Execute hybrid retrieval, synthesize a grounded answer, and run deterministic
-        citation verification with latency telemetry.
+        Execute hybrid retrieval, run deterministic abstention gating, synthesize a grounded
+        answer, and verify citations with latency telemetry.
         """
         start_time = time.perf_counter()
 
@@ -88,17 +133,25 @@ class FinancialRAGEngine:
             top_k=top_k,
             mode=retrieval_mode,
             section_filter=section_filter,
+            source_filter=source_filter,
         )
         retrieval_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
-        if not retrieved_hits:
+        abstain, reason = self._should_abstain(query, retrieved_hits)
+        if abstain:
+            msg = (
+                "No relevant financial disclosures found: this information is not disclosed "
+                "in the indexed SEC filings."
+            )
             return {
                 "query": query,
-                "answer": "No relevant financial disclosures found in the indexed documents matching your query.",
+                "answer": msg,
+                "abstained": True,
+                "abstention_reason": reason,
                 "citations": [],
                 "citation_audit": verify_citations("", 0),
                 "retrieval_mode": retrieval_mode,
-                "synthesis_backend": "none",
+                "synthesis_backend": "abstention-gate",
                 "retrieval_time_ms": retrieval_ms,
                 "total_time_ms": retrieval_ms,
                 "chunks_evaluated": 0,
@@ -125,6 +178,8 @@ class FinancialRAGEngine:
         return {
             "query": query,
             "answer": answer,
+            "abstained": False,
+            "abstention_reason": None,
             "citations": citations,
             "citation_audit": citation_audit,
             "retrieval_mode": retrieval_mode,
@@ -140,11 +195,7 @@ class FinancialRAGEngine:
         hits: list[dict[str, Any]],
         use_llm: bool = True,
     ) -> tuple[str, str]:
-        """
-        Synthesize an answer grounded strictly in retrieved chunks.
-        Uses modern `google-genai` SDK (gemini-3.5-flash-lite) when GEMINI_API_KEY is set,
-        otherwise falls back to deterministic extractive synthesis.
-        """
+        """Use modern `google-genai` SDK (gemini-3.5-flash-lite) when configured, else extractive fallback."""
         gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
         if use_llm and gemini_key and gemini_key != "your_gemini_api_key_here":
             try:
@@ -186,12 +237,9 @@ class FinancialRAGEngine:
 
     def _extractive_synthesis(self, query: str, hits: list[dict[str, Any]]) -> str:
         """Extract the highest-signal sentences from top retrieved chunks with inline citations."""
-        from src.vector_store import STOPWORDS
-
         query_terms = [
             w for w in re.findall(r"\b[a-z0-9]{2,}\b", query.lower()) if w not in STOPWORDS
         ]
-        # Simple prefix stems (e.g. "penalt" matches "penalty" & "penalties")
         query_stems = {w[:5] if len(w) >= 6 else w for w in query_terms}
 
         scored_sentences: list[tuple[float, str]] = []
@@ -217,7 +265,6 @@ class FinancialRAGEngine:
                     num_bonus = 0.4 if re.search(r"[\$%]|\d", clean) else 0.0
                     score = (overlap + num_bonus) * rank_weight
                     scored_sentences.append((score, f"- {clean} [{idx + 1}]"))
-                    # Include immediate follow-up sentence in top chunk when it carries quantitative proof
                     if idx == 0 and s_idx + 1 < len(sentences):
                         nxt = sentences[s_idx + 1]
                         if nxt not in seen and re.search(r"[\$%]|\d", nxt):
