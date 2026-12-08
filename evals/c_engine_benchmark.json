@@ -1,0 +1,44 @@
+{
+  "platform": "Windows AMD64 (Python 3.12.10)",
+  "compiler_flags": "gcc -O3 -std=c11 -Wall -Wextra -Werror",
+  "dim": 384,
+  "top_k": 10,
+  "benchmarks": [
+    {
+      "num_vectors": 10000,
+      "dim": 384,
+      "top_k": 10,
+      "pure_python_p50_ms": 336.816,
+      "c_f32_p50_ms": 1.339,
+      "c_int8_p50_ms": 2.464,
+      "c_f32_speedup_vs_python": 251.5,
+      "c_int8_speedup_vs_python": 136.7,
+      "c_f32_qps": 746.8,
+      "c_int8_qps": 405.8,
+      "c_f32_memory_mb": 14.65,
+      "c_int8_memory_mb": 3.7,
+      "ram_compression_ratio": 3.96,
+      "c_int8_recall_at_k_pct": 100.0,
+      "ingest_f32_ms": 6.81,
+      "ingest_int8_ms": 20.98
+    },
+    {
+      "num_vectors": 50000,
+      "dim": 384,
+      "top_k": 10,
+      "pure_python_p50_ms": 2269.192,
+      "c_f32_p50_ms": 10.063,
+      "c_int8_p50_ms": 17.645,
+      "c_f32_speedup_vs_python": 225.5,
+      "c_int8_speedup_vs_python": 128.6,
+      "c_f32_qps": 99.4,
+      "c_int8_qps": 56.7,
+      "c_f32_memory_mb": 73.24,
+      "c_int8_memory_mb": 18.5,
+      "ram_compression_ratio": 3.96,
+      "c_int8_recall_at_k_pct": 100.0,
+      "ingest_f32_ms": 39.74,
+      "ingest_int8_ms": 139.52
+    }
+  ]
+}

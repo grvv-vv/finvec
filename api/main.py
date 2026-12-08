@@ -50,6 +50,7 @@ def health_check() -> dict[str, object]:
     return {
         "status": "ok",
         "service": "financial-rag-analyst-api",
+        "vector_backend": engine.vector_store.vector_backend,
         "indexed_files": sorted(engine.indexed_files),
         "chunks_indexed": len(engine.vector_store.chunks),
     }

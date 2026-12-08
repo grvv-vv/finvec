@@ -23,14 +23,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install fastapi pydantic pypdf python-dotenv python-multipart pytest ruff
 
+      - name: Compile native C11 vector engine (-O3 -Werror)
+        run: python src/c_engine/build.py
+
       - name: Lint with Ruff
         run: ruff check config.py src api evals tests
 
-      - name: Run Pytest suite
+      - name: Run Pytest suite (including C engine parity & abstention tests)
         run: PYTHONPATH=. pytest -v
 
       - name: Run standard-library test runner
         run: python tests/run_tests.py
 
-      - name: Run 12-query SEC 10-K retrieval benchmark
+      - name: Run 16-query SEC 10-K retrieval & abstention benchmark
         run: python evals/run_eval.py

@@ -122,6 +122,7 @@ if search_triggered or (selected_preset and query_text):
         st.markdown(
             f'<div style="margin: 12px 0;">'
             f'<span class="metric-badge">Mode: {result["retrieval_mode"].upper()}</span>'
+            f'<span class="metric-badge">Engine: {result["vector_backend"]}</span>'
             f'<span class="metric-badge">Retrieval: {result["retrieval_time_ms"]} ms</span>'
             f'<span class="metric-badge">Synthesis: {result["synthesis_backend"]}</span>'
             f'<span class="metric-badge">Citation Validity: {audit["citation_validity_pct"]}%</span>'

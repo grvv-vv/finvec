@@ -9,7 +9,7 @@
     "citation_validity_pct": 100.0,
     "abstention_accuracy_pct": 100.0,
     "p50_retrieval_ms": 0.17,
-    "p95_retrieval_ms": 0.25
+    "p95_retrieval_ms": 0.42
   },
   "dense": {
     "mode": "dense",
@@ -20,8 +20,8 @@
     "mrr": 0.861,
     "citation_validity_pct": 100.0,
     "abstention_accuracy_pct": 100.0,
-    "p50_retrieval_ms": 0.51,
-    "p95_retrieval_ms": 0.74
+    "p50_retrieval_ms": 0.05,
+    "p95_retrieval_ms": 0.18
   },
   "hybrid": {
     "mode": "hybrid",
@@ -32,7 +32,7 @@
     "mrr": 0.861,
     "citation_validity_pct": 100.0,
     "abstention_accuracy_pct": 100.0,
-    "p50_retrieval_ms": 0.73,
-    "p95_retrieval_ms": 0.85
+    "p50_retrieval_ms": 0.27,
+    "p95_retrieval_ms": 0.36
   }
 }

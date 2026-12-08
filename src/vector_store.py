@@ -1,18 +1,21 @@
 """
 Hybrid Vector Store & Retrieval Engine
-Combines persistent ChromaDB dense embeddings (or TF-IDF cosine fallback) with Okapi BM25
-lexical search via Reciprocal Rank Fusion (RRF), plus SEC section & multi-filing source filtering
-and raw-confidence telemetry for deterministic unanswerable-query abstention.
+Combines persistent ChromaDB dense embeddings or our native C11 vector search engine
+(`minivec-c` via ctypes, with pure-Python TF-IDF cosine fallback) with Okapi BM25
+lexical search via Reciprocal Rank Fusion (RRF), plus SEC section & multi-filing source
+filtering and raw-confidence telemetry for deterministic unanswerable-query abstention.
 """
 
 from __future__ import annotations
 
+import array
 import logging
 import math
 import re
 from typing import Any, Literal
 
 import config
+from src.c_engine import MiniVecEngine, is_c_engine_available
 from src.document_loader import FinancialDocumentChunk
 
 logger = logging.getLogger(__name__)
@@ -48,7 +51,13 @@ class FinancialVectorStore:
       - Metadata filtering by SEC section and source filename (multi-filing isolation)
     """
 
-    def __init__(self, persist_dir: str = str(config.CHROMA_DIR), use_chroma: bool = True):
+    def __init__(
+        self,
+        persist_dir: str = str(config.CHROMA_DIR),
+        use_chroma: bool = True,
+        use_c_engine: bool = True,
+        quantize_c_vectors: bool = False,
+    ):
         self.persist_dir = persist_dir
         self.chunks: list[FinancialDocumentChunk] = []
         self._chunk_by_id: dict[str, FinancialDocumentChunk] = {}
@@ -56,12 +65,25 @@ class FinancialVectorStore:
         self._chunk_stems: dict[str, set[str]] = {}
         self._doc_freq: dict[str, int] = {}
         self._stem_doc_freq: dict[str, int] = {}
+        self._vocab: dict[str, int] = {}
         self._avg_doc_len: float = 0.0
         self._chroma_collection = None
         self._use_chroma = False
+        self._use_c_engine = use_c_engine and is_c_engine_available()
+        self._quantize_c_vectors = quantize_c_vectors
+        self._c_index: MiniVecEngine | None = None
 
         if use_chroma:
             self._init_backend()
+
+    @property
+    def vector_backend(self) -> str:
+        """Report the active dense retrieval engine backend."""
+        if self._use_chroma:
+            return "chroma-dense"
+        if self._use_c_engine:
+            return "c-native-int8" if self._quantize_c_vectors else "c-native-f32"
+        return "python-tfidf"
 
     def _init_backend(self) -> None:
         """Initialize persistent ChromaDB + SentenceTransformers; fall back gracefully if unavailable."""
@@ -141,7 +163,7 @@ class FinancialVectorStore:
         }
 
     def _rebuild_bm25_stats(self) -> None:
-        """Recompute corpus document frequencies and average chunk length for Okapi BM25."""
+        """Recompute corpus document frequencies, vocabulary, and native C vector index."""
         self._doc_freq.clear()
         self._stem_doc_freq.clear()
         total_len = 0
@@ -153,6 +175,37 @@ class FinancialVectorStore:
             for st in self._chunk_stems.get(chunk.chunk_id, set()):
                 self._stem_doc_freq[st] = self._stem_doc_freq.get(st, 0) + 1
         self._avg_doc_len = (total_len / len(self.chunks)) if self.chunks else 0.0
+        self._vocab = {term: idx for idx, term in enumerate(sorted(self._doc_freq.keys()))}
+        self._rebuild_c_index()
+
+    def _rebuild_c_index(self) -> None:
+        """Build contiguous Float32/Int8 TF-IDF matrix inside native C11 MiniVecEngine."""
+        if self._c_index is not None:
+            self._c_index.close()
+            self._c_index = None
+
+        if not self._use_c_engine or not self.chunks or not self._vocab:
+            return
+
+        n_docs = len(self.chunks)
+        dim = len(self._vocab)
+        flat = array.array("f", [0.0]) * (n_docs * dim)
+
+        for row_idx, chunk in enumerate(self.chunks):
+            vec_map = self._tfidf_vector(self._chunk_tokens.get(chunk.chunk_id, []), n_docs)
+            base = row_idx * dim
+            for term, weight in vec_map.items():
+                col = self._vocab.get(term)
+                if col is not None:
+                    flat[base + col] = weight
+
+        engine = MiniVecEngine(
+            dim=dim,
+            initial_capacity=max(16, n_docs),
+            quantized=self._quantize_c_vectors,
+        )
+        engine.add_batch(flat, n_docs)
+        self._c_index = engine
 
     def similarity_search(
         self,
@@ -257,7 +310,75 @@ class FinancialVectorStore:
                     )
                 return hits
 
+        if self._use_c_engine and self._c_index is not None and self._vocab:
+            return self._c_vector_search(
+                query,
+                top_k=top_k,
+                section_filter=section_filter,
+                source_filter=source_filter,
+            )
+
         return self._tfidf_cosine_search(query, top_k=top_k, section_filter=section_filter, source_filter=source_filter)
+
+    def _c_vector_search(
+        self,
+        query: str,
+        top_k: int,
+        section_filter: str | None = None,
+        source_filter: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Execute cosine similarity & Top-K selection inside the compiled C11 MiniVec engine."""
+        if self._c_index is None or not self._vocab:
+            return []
+
+        query_tokens = self._tokenize(query)
+        if not query_tokens:
+            return []
+
+        n_docs = len(self.chunks)
+        dim = len(self._vocab)
+        q_map = self._tfidf_vector(query_tokens, n_docs)
+        q_vec = array.array("f", [0.0]) * dim
+        non_zero = False
+        for term, weight in q_map.items():
+            col = self._vocab.get(term)
+            if col is not None:
+                q_vec[col] = weight
+                non_zero = True
+        if not non_zero:
+            return []
+
+        use_filter = bool(
+            (section_filter and section_filter.lower() != "all")
+            or (source_filter and source_filter.lower() != "all")
+        )
+        allowed_mask = (
+            bytearray(1 if self._matches_filters(c, section_filter, source_filter) else 0 for c in self.chunks)
+            if use_filter
+            else None
+        )
+
+        raw_hits = self._c_index.search(q_vec, top_k=top_k, allowed_mask=allowed_mask)
+        retriever_label = "minivec-c-int8" if self._quantize_c_vectors else "minivec-c"
+        results: list[dict[str, Any]] = []
+        for idx, score in raw_hits:
+            if score <= 0.0:
+                continue
+            chunk = self.chunks[idx]
+            rounded = round(float(score), 4)
+            results.append(
+                {
+                    "chunk_id": chunk.chunk_id,
+                    "text": chunk.text,
+                    "score": rounded,
+                    "raw_cosine": rounded,
+                    "source": chunk.source,
+                    "page_number": chunk.page_number,
+                    "section": chunk.section,
+                    "retriever": retriever_label,
+                }
+            )
+        return results
 
     def _tfidf_cosine_search(
         self,
