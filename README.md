@@ -1,5 +1,6 @@
 # FinVec — C11-Accelerated Financial RAG & Vector Engine
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-finvec--rag.streamlit.app-FF4B4B?logo=streamlit&logoColor=white)](https://finvec-rag.streamlit.app/)
 [![CI](https://github.com/grvv-vv/finvec/actions/workflows/ci.yml/badge.svg)](https://github.com/grvv-vv/finvec/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-blue)
 ![C11 Engine](https://img.shields.io/badge/Vector%20Engine-C11%20minivec--c-A8B9CC)
